@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>PetroLink (Leaflet) — Route Pump Demo</title>
+<title>PetroLink — Dynamic Route Pump</title>
 
 <!-- Leaflet + Routing Machine -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
@@ -12,326 +12,487 @@
 <script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
 
 <style>
-  :root{--accent:#ff6600;--glass:rgba(255,255,255,0.12);}
-  body{margin:0;font-family:Inter, system-ui, sans-serif;background:linear-gradient(120deg,#003366,#007bff,#ff6600);color:#fff;display:flex;flex-direction:column;height:100vh;}
-  header{padding:14px 18px;background:var(--glass);backdrop-filter:blur(6px);display:flex;gap:12px;align-items:center;box-shadow:0 3px 12px rgba(0,0,0,0.25);}
-  header img{height:40px}
-  .controls{display:flex;gap:8px;align-items:center;margin-left:auto}
-  .controls input, .controls button, .controls select{padding:8px 10px;border-radius:8px;border:none;outline:none}
-  #map{flex:1;border-radius:12px;margin:16px;box-shadow:0 8px 30px rgba(0,0,0,0.4)}
-  .panel{position:absolute;top:80px;left:22px;z-index:1000;background:var(--glass);padding:12px;border-radius:12px;backdrop-filter:blur(6px);min-width:220px}
-  .panel h4{margin:0 0 8px 0}
-  #pumpList{position:absolute;right:22px;top:80px;z-index:1000;background:var(--glass);padding:12px;border-radius:12px;backdrop-filter:blur(6px);min-width:260px;max-height:60vh;overflow:auto}
-  .pump-item{padding:8px;border-radius:8px;margin-bottom:8px;background:rgba(255,255,255,0.02);cursor:pointer}
-  .pump-item:hover{transform:translateY(-4px);box-shadow:0 10px 20px rgba(0,0,0,0.3)}
-  .counts{display:flex;gap:8px;margin-top:8px}
-  .badge{padding:6px 8px;border-radius:8px;background:rgba(0,0,0,0.3);font-weight:600}
-  footer{padding:8px 12px;text-align:center;background:rgba(0,0,0,0.25)}
-  /* small responsive */
-  @media(max-width:720px){ .panel{left:10px;top:70px} #pumpList{right:8px;top:200px;min-width:190px} }
+:root{
+  --accent: #ff7f00;
+  --glass-dark: rgba(0,0,0,0.55);
+  --white: #ffffff;
+  --panel-width-desktop: 320px;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:"Poppins", system-ui, sans-serif;
+  background: linear-gradient(120deg,#001933,#004488,#007bff);
+  color:var(--white);
+  display:flex;
+  flex-direction:column;
+  min-height:100vh;
+  height:100vh;
+  overflow:hidden;
+}
+header{
+  padding:10px 14px;
+  background:var(--glass-dark);
+  backdrop-filter:blur(10px);
+  display:flex;
+  gap:10px;
+  align-items:center;
+  box-shadow:0 4px 20px rgba(0,0,0,0.4);
+  flex-wrap:wrap;
+}
+header img{height:40px}
+.controls{
+  display:flex;
+  gap:8px;
+  align-items:center;
+  margin-left:auto;
+  flex-wrap:wrap;
+}
+.controls input,.controls button,.controls select{
+  padding:8px 10px;
+  border-radius:8px;
+  border:none;
+  outline:none;
+  font-size:14px;
+}
+.controls input{width:140px; background:rgba(255,255,255,0.95); color:#000; padding-left:8px}
+.controls button{background:var(--accent); color:#fff; cursor:pointer; font-weight:700}
+.controls button.reset{background:#444; color:#fff}
+.controls select{background:#fff;color:#000;padding-left:6px}
+#map{
+  flex:1;
+  border-radius:12px;
+  margin:12px;
+  box-shadow:0 8px 30px rgba(0,0,0,0.4);
+  min-height:420px;
+}
+
+/* Panels */
+.panel, #pumpList {
+  position:absolute;
+  z-index:1000;
+  background:var(--glass-dark);
+  color:#fff;
+  padding:12px;
+  border-radius:12px;
+  backdrop-filter:blur(8px);
+  box-shadow:0 4px 18px rgba(0,0,0,0.3);
+}
+
+/* Left summary panel (desktop) */
+.panel {
+  top:92px;
+  left:16px;
+  width: var(--panel-width-desktop);
+}
+
+/* Right pump list (desktop) */
+#pumpList{
+  right:16px;
+  top:92px;
+  width: var(--panel-width-desktop);
+  max-height: 62vh;
+  overflow:auto;
+}
+
+/* pump items */
+.pump-item{
+  background: rgba(255,255,255,0.06);
+  padding:8px;
+  border-radius:8px;
+  margin-bottom:8px;
+  cursor:pointer;
+  transition: transform .18s ease, background .18s ease;
+}
+.pump-item:hover{ transform: translateY(-4px); background: rgba(255,255,255,0.12); }
+
+/* badges */
+.counts{ display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+.badge{ background: rgba(255,255,255,0.08); padding:6px 8px; border-radius:8px; font-weight:700; }
+
+/* small helper */
+.note{ font-size:13px; color:#ddd; margin-top:8px; }
+
+/* hidden helper */
+.hidden{ display:none !important; }
+
+/* footer */
+footer{
+  padding:8px 12px;
+  text-align:center;
+  background:rgba(0,0,0,0.35);
+  font-size:13px;
+}
+
+/* Responsive behavior */
+@media (max-width: 980px){
+  #map{ margin:8px; min-height:48vh; }
+  .panel{ position:relative; top:auto; left:auto; width: calc(100% - 32px); margin:8px auto 0 auto; }
+  #pumpList{ position:relative; right:auto; top:auto; width: calc(100% - 32px); margin:8px auto; max-height:220px; }
+  body{ height:auto; overflow:auto; }
+  .controls input{ width:120px; }
+}
+@media (max-width:480px){
+  .controls input{ width:100%; }
+  .controls{ width:100%; justify-content:center; }
+  header{ justify-content:center; }
+  #map{ min-height:40vh; }
+  .panel, #pumpList{ width: 94%; margin:8px auto; }
+}
 </style>
 </head>
 <body>
-  <header>
-    <img src="https://cdn-icons-png.flaticon.com/512/2967/2967898.png" alt="logo">
-    <div style="font-weight:700">PetroLink — Route Pump Demo (Leaflet)</div>
 
-    <div class="controls">
-      <input id="fromInput" placeholder="From (e.g., Pune)" value="Pune" />
-      <input id="toInput" placeholder="To (e.g., Solapur)" value="Solapur" />
-      <button id="findRouteBtn" style="background:var(--accent);color:#fff">Find Route</button>
-      <button id="locBtn" title="Use browser location">Use My Location</button>
-      <select id="bufferSelect" title="How far from route to consider (km)">
-        <option value="5">5 km</option>
-        <option value="8" selected>8 km</option>
-        <option value="12">12 km</option>
-      </select>
-    </div>
-  </header>
+<header>
+  <img src="https://cdn-icons-png.flaticon.com/512/2967/2967898.png" alt="logo" />
+  <div style="font-weight:800; font-size:18px;">PetroLink — Route Pump Demo</div>
 
-  <div id="map"></div>
-
-  <div class="panel" id="summaryPanel">
-    <h4>Route Summary</h4>
-    <div id="routeText">Enter from &amp; to then click Find Route</div>
-    <div class="counts" style="margin-top:10px">
-      <div class="badge">Total pumps: <span id="totalCount">0</span></div>
-      <div class="badge" style="background:rgba(0,0,0,0.4)">Open: <span id="openCount">0</span></div>
-      <div class="badge" style="background:rgba(0,0,0,0.4)">Closed: <span id="closedCount">0</span></div>
-    </div>
-    <div style="margin-top:10px;font-size:13px;color:#ddd">Click a pump (right panel) to view distance & animate car.</div>
+  <div class="controls" role="region" aria-label="route controls">
+    <input id="fromInput" placeholder="From (e.g., Pune)" aria-label="from" />
+    <input id="toInput" placeholder="To (e.g., Solapur)" aria-label="to" />
+    <button id="findRouteBtn" title="Find Route">Search Route</button>
+    <button id="resetBtn" class="reset" title="Reset map and clear">Reset</button>
+    <button id="locBtn" title="Use browser location">My Location</button>
+    <select id="bufferSelect" aria-label="buffer distance (km)">
+      <option value="5">5 km</option>
+      <option value="8" selected>8 km</option>
+      <option value="12">12 km</option>
+    </select>
   </div>
+</header>
 
-  <div id="pumpList"></div>
+<div id="map" aria-hidden="false"></div>
 
-  <footer>Demo data only — no API key needed. Allow location for live distance.</footer>
+<!-- summary + counts panel (hidden until route is drawn) -->
+<div class="panel hidden" id="summaryPanel" aria-live="polite">
+  <h4>Route Summary</h4>
+  <div id="routeText">No route selected</div>
+  <div class="counts" style="margin-top:10px;">
+    <div class="badge">Total: <span id="totalCount">0</span></div>
+    <div class="badge" style="color:#00ff88">Open: <span id="openCount">0</span></div>
+    <div class="badge" style="color:#ff8080">Closed: <span id="closedCount">0</span></div>
+  </div>
+  <div class="note">Click a pump to view details, distance, and animate the car.</div>
+</div>
+
+<!-- pump list (hidden until route found) -->
+<div id="pumpList" class="hidden" aria-live="polite"></div>
+
+<footer>Developed by Guru Software Solution</footer>
 
 <script>
-  // --- INITIALIZE MAP ---
-  const map = L.map('map').setView([18.5204, 73.8567], 8);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors' }).addTo(map);
+/* ---------------------------
+  Behavior:
+  - On load: no route / no pumps shown.
+  - User enters From & To and clicks Search Route -> route drawn, summary/pump list shown.
+  - Reset button clears route + pumps + car.
+  - Default center used until user sets location.
+  --------------------------- */
 
-  // icons (green/red) - using pointhi markers
-  const greenIcon = new L.Icon({iconUrl:'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png', shadowUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png', iconSize:[25,41], iconAnchor:[12,41]});
-  const redIcon = new L.Icon({iconUrl:'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png', shadowUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png', iconSize:[25,41], iconAnchor:[12,41]});
-  const blueIcon = new L.Icon({iconUrl:'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-blue.png', shadowUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png', iconSize:[25,41], iconAnchor:[12,41]});
+const map = L.map('map', { zoomControl: true }).setView([18.5204, 73.8567], 8);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap contributors'
+}).addTo(map);
 
-  // cute car SVG as data URL (nice, clean)
-  const carSvg = encodeURIComponent(`
-    <svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>
-      <g fill='none' fill-rule='evenodd'>
-        <rect rx='10' width='64' height='64' fill='#ffffff' opacity='0'/>
-        <path d='M8 36c0-6 4-12 8-12h32c4 0 8 6 8 12v6H8v-6z' fill='#2b7cff'/>
-        <circle cx='19' cy='46' r='4' fill='#111'/>
-        <circle cx='45' cy='46' r='4' fill='#111'/>
-        <path d='M18 30h28v6H18z' fill='#dbeeff'/>
-      </g>
-    </svg>
-  `);
-  const carIcon = L.icon({iconUrl:'data:image/svg+xml;utf8,'+carSvg, iconSize:[48,48], iconAnchor:[24,24]});
+// icons
+const greenIcon = new L.Icon({
+  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png',
+  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  iconSize: [25,41], iconAnchor: [12,41]
+});
+const redIcon = new L.Icon({
+  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png',
+  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  iconSize: [25,41], iconAnchor: [12,41]
+});
 
-  // demo petrol pump dataset (coordinates roughly between Pune and Solapur along NH65)
-  const demoPumps = [
-    { id:1, name:"HP - Khed Shivapur", lat:18.318, lng:73.890, status:"open", address:"Khed Shivapur, Pune" },
-    { id:2, name:"Shell - Hadapsar", lat:18.530, lng:73.925, status:"open", address:"Hadapsar, Pune" },
-    { id:3, name:"BP - Jejuri Road", lat:18.199, lng:74.030, status:"closed", address:"Near Jejuri" },
-    { id:4, name:"IndianOil - Daund", lat:18.464, lng:74.672, status:"open", address:"Daund Highway" },
-    { id:5, name:"HP - Kurduwadi", lat:18.100, lng:75.170, status:"closed", address:"Kurduwadi" },
-    { id:6, name:"Reliance - Barshi Road", lat:18.020, lng:75.460, status:"open", address:"Near Barshi" },
-    { id:7, name:"BharatPetrol - Solapur Bypass", lat:17.950, lng:75.800, status:"open", address:"Solapur Bypass" },
-    { id:8, name:"Local Pump - Moledina", lat:18.300, lng:74.400, status:"closed", address:"Moledina" }
-  ];
+// realistic top-view car (SVG data URL)
+const carSvg = encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><g fill='none' fill-rule='evenodd'><rect rx='10' width='64' height='64' fill='#ffffff' opacity='0'/><path d='M8 36c0-6 4-12 8-12h32c4 0 8 6 8 12v6H8v-6z' fill='#2b7cff'/><circle cx='19' cy='46' r='4' fill='#111'/><circle cx='45' cy='46' r='4' fill='#111'/><path d='M18 30h28v6H18z' fill='#dbeeff'/></g></svg>`);
+const carIcon = L.icon({
+  iconUrl: 'data:image/svg+xml;utf8,' + carSvg,
+  iconSize: [48,48],
+  iconAnchor: [24,24]
+});
 
-  // containers
-  let routingControl = null;
-  let routeCoordinates = [];        // actual polyline coords from routing
-  let pumpMarkers = [];             // layerGroup for pump markers
-  let vehicleMarker = null;         // current vehicle marker (car)
-  let currentPosition = null;       // [lat,lng] - user's current pos (or simulated)
-  const pumpLayerGroup = L.layerGroup().addTo(map);
+// demo pumps (will be filtered against route)
+const demoPumps = [
+  { id:1, name:"HP – Khed Shivapur", lat:18.318, lng:73.890, status:"open", address:"Khed Shivapur, Pune", facilities:"Restroom,Air Pump" },
+  { id:2, name:"Shell – Hadapsar", lat:18.530, lng:73.925, status:"open", address:"Hadapsar, Pune", facilities:"Shop,Restroom" },
+  { id:3, name:"BP – Jejuri Road", lat:18.199, lng:74.030, status:"closed", address:"Near Jejuri", facilities:"Restroom" },
+  { id:4, name:"IndianOil – Daund", lat:18.464, lng:74.672, status:"open", address:"Daund Highway", facilities:"EV Charging,Cafe" },
+  { id:5, name:"HP – Kurduwadi", lat:18.100, lng:75.170, status:"closed", address:"Kurduwadi", facilities:"Restroom" },
+  { id:6, name:"Reliance – Barshi Road", lat:18.020, lng:75.460, status:"open", address:"Near Barshi", facilities:"ATM,Shop" },
+  { id:7, name:"BharatPetrol – Solapur Bypass", lat:17.950, lng:75.800, status:"open", address:"Solapur Bypass", facilities:"Restroom" },
+  { id:8, name:"Local Pump – Moledina", lat:18.300, lng:74.400, status:"closed", address:"Moledina", facilities:"Shop" },
+  { id:9, name:"Shell – Tembhurni", lat:18.02, lng:74.85, status:"open", address:"Tembhurni NH", facilities:"Restroom,Shop" },
+  { id:10, name:"IOCL – Kurkumbh", lat:18.412, lng:74.398, status:"open", address:"Kurkumbh", facilities:"Cafe,Air Pump" }
+];
 
-  // helper: haversine distance (km)
-  function haversineKm(aLat, aLng, bLat, bLng){
-    const R = 6371;
-    const dLat = (bLat - aLat) * Math.PI/180;
-    const dLon = (bLng - aLng) * Math.PI/180;
-    const A = Math.sin(dLat/2)**2 + Math.cos(aLat*Math.PI/180)*Math.cos(bLat*Math.PI/180) * Math.sin(dLon/2)**2;
-    return 2 * R * Math.asin(Math.sqrt(A));
-  }
+// state
+let routingControl = null;
+let routeCoordinates = []; // array of {lat,lng} from route
+let pumpLayerGroup = L.layerGroup().addTo(map);
+let vehicleMarker = null;
+let currentPosition = [18.5204, 73.8567]; // default center
+const summaryPanel = document.getElementById('summaryPanel');
+const pumpListDiv = document.getElementById('pumpList');
+const totalCountEl = document.getElementById('totalCount');
+const openCountEl = document.getElementById('openCount');
+const closedCountEl = document.getElementById('closedCount');
+const routeTextEl = document.getElementById('routeText');
 
-  // UI refs
-  const fromInput = document.getElementById('fromInput');
-  const toInput = document.getElementById('toInput');
-  const findRouteBtn = document.getElementById('findRouteBtn');
-  const totalCountEl = document.getElementById('totalCount');
-  const openCountEl = document.getElementById('openCount');
-  const closedCountEl = document.getElementById('closedCount');
-  const routeText = document.getElementById('routeText');
-  const pumpListDiv = document.getElementById('pumpList');
-  const locBtn = document.getElementById('locBtn');
-  const bufferSelect = document.getElementById('bufferSelect');
+// utility: haversine distance (km)
+function haversineKm(aLat, aLng, bLat, bLng){
+  const R = 6371;
+  const dLat = (bLat - aLat) * Math.PI / 180;
+  const dLon = (bLng - aLng) * Math.PI / 180;
+  const A = Math.sin(dLat/2)**2 + Math.cos(aLat*Math.PI/180)*Math.cos(bLat*Math.PI/180) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(A));
+}
 
-  // Set default simulated current position to Pune center (if user denies geolocation)
-  currentPosition = [18.5204, 73.8567];
+// place or update vehicle marker
+function placeVehicleAt(pos){
+  if(vehicleMarker) vehicleMarker.setLatLng(pos);
+  else vehicleMarker = L.marker(pos,{icon:carIcon, zIndexOffset:1000}).addTo(map).bindPopup("🚗 Your vehicle");
+}
 
-  function placeVehicleAt(pos){
-    if(vehicleMarker) vehicleMarker.setLatLng(pos);
-    else vehicleMarker = L.marker(pos, {icon: carIcon, zIndexOffset:1000}).addTo(map).bindPopup("🚗 Your car (simulated)");
-  }
-
-  placeVehicleAt(currentPosition);
-
-  // allow user to set current location using browser geolocation
-  locBtn.addEventListener('click', ()=>{
-    if(navigator.geolocation){
-      navigator.geolocation.getCurrentPosition((p)=>{
-        currentPosition = [p.coords.latitude, p.coords.longitude];
-        map.setView(currentPosition, 12);
-        placeVehicleAt(currentPosition);
-        alert('Location set to your device position.');
-      }, (err)=>{
-        alert('Could not get location — using simulated start. ('+err.message+')');
-      }, {timeout:8000});
-    } else alert('Geolocation not supported.');
-  });
-
-  // geocode with Nominatim (free)
-  async function geocode(place){
-    const q = encodeURIComponent(place);
+// geocode using Nominatim
+async function geocode(place){
+  const q = encodeURIComponent(place);
+  try{
     const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${q}`);
     const arr = await res.json();
     if(arr && arr.length>0) return [parseFloat(arr[0].lat), parseFloat(arr[0].lon), arr[0].display_name];
     return null;
+  } catch(e){
+    return null;
   }
+}
 
-  // route drawing using L.Routing.control (OSRM)
-  async function drawRoute(fromName, toName){
-    const fGeo = await geocode(fromName);
-    const tGeo = await geocode(toName);
-    if(!fGeo || !tGeo){ alert('Could not geocode From/To names. Try city names like "Pune" and "Solapur".'); return; }
+// draw route (only when user clicks Search)
+async function drawRoute(fromName, toName){
+  // geocode both
+  const f = await geocode(fromName);
+  const t = await geocode(toName);
+  if(!f || !t){ alert('Could not geocode From or To. Try a well-known city name.'); return; }
 
-    // remove old routing if exists
-    if(routingControl){ map.removeControl(routingControl); routingControl = null; }
-    routeText.innerText = `Route: ${fGeo[2].split(',')[0]} → ${tGeo[2].split(',')[0]}`;
+  // remove old route/polylines if present
+  if(routingControl){ map.removeControl(routingControl); routingControl = null; }
+  if(window._routePolyline){ map.removeLayer(window._routePolyline); window._routePolyline = null; }
 
-    routingControl = L.Routing.control({
-      waypoints: [ L.latLng(fGeo[0], fGeo[1]), L.latLng(tGeo[0], tGeo[1]) ],
-      createMarker: () => null,
-      show: false,
-      addWaypoints: false,
-      routeWhileDragging:false,
-      fitSelectedRoute: true
-    }).addTo(map);
+  routeTextEl.innerText = `Route: ${f[2].split(',')[0]} → ${t[2].split(',')[0]}`;
 
-    routingControl.on('routesfound', (e) => {
-      const route = e.routes[0];
-      // Arrays of {lat,lng} coordinates
-      routeCoordinates = route.coordinates.map(c => ({lat:c.lat, lng:c.lng}));
-      // draw a visible polyline (styling)
-      if(window._routePolyline) map.removeLayer(window._routePolyline);
-      window._routePolyline = L.polyline(routeCoordinates, {color:'#ffd580', weight:5, opacity:0.85}).addTo(map);
+  // create routing control (OSRM via leaflet-routing-machine)
+  routingControl = L.Routing.control({
+    waypoints: [ L.latLng(f[0], f[1]), L.latLng(t[0], t[1]) ],
+    createMarker: () => null,
+    show: false,
+    addWaypoints: false,
+    routeWhileDragging: false,
+    fitSelectedRoute: true
+  }).addTo(map);
 
-      // set vehicle at route start (prefer currentPosition if close to start)
-      const routeStart = [routeCoordinates[0].lat, routeCoordinates[0].lng];
-      // if user previously set a location, keep it; else snap vehicle to route start
-      if(!currentPosition) currentPosition = routeStart;
-      placeVehicleAt(currentPosition);
+  routingControl.on('routesfound', function(e){
+    const route = e.routes[0];
+    // store route coordinates
+    routeCoordinates = route.coordinates.map(c => ({lat:c.lat, lng:c.lng}));
+    // draw polyline with accent color
+    if(window._routePolyline) map.removeLayer(window._routePolyline);
+    window._routePolyline = L.polyline(routeCoordinates, {color:'#ffb347', weight:5, opacity:0.95}).addTo(map);
 
-      // find pumps near this route
-      showPumpsAlongRoute();
-    });
+    // ensure vehicle marker exists at currentPosition
+    placeVehicleAt(currentPosition);
+
+    // show panels and pumps
+    summaryPanel.classList.remove('hidden');
+    pumpListDiv.classList.remove('hidden');
+    showPumpsAlongRoute();
+  });
+}
+
+// logic: is pump within buffer (km) of route polyline (sampled)
+function isPumpNearRoute(pump, bufferKm){
+  if(!routeCoordinates || routeCoordinates.length===0) return false;
+  const sampleStep = Math.max(1, Math.floor(routeCoordinates.length / 300));
+  for(let i=0;i<routeCoordinates.length;i+=sampleStep){
+    const rc = routeCoordinates[i];
+    const d = haversineKm(pump.lat, pump.lng, rc.lat, rc.lng);
+    if(d <= bufferKm) return true;
   }
+  // also check endpoints
+  const first = routeCoordinates[0], last = routeCoordinates[routeCoordinates.length-1];
+  if(haversineKm(pump.lat, pump.lng, first.lat, first.lng) <= bufferKm) return true;
+  if(haversineKm(pump.lat, pump.lng, last.lat, last.lng) <= bufferKm) return true;
+  return false;
+}
 
-  // Decide whether a pump is within bufferKm of the route polyline
-  function isPumpNearRoute(pump, bufferKm){
-    if(!routeCoordinates || routeCoordinates.length===0) return false;
-    // sample route coordinates (every Nth) for performance
-    const sampleStep = Math.max(1, Math.floor(routeCoordinates.length / 300));
-    for(let i=0;i<routeCoordinates.length;i+=sampleStep){
-      const rc = routeCoordinates[i];
-      const d = haversineKm(pump.lat, pump.lng, rc.lat, rc.lng);
-      if(d <= bufferKm) return true;
+// show pumps filtered by buffer and populate list
+function showPumpsAlongRoute(){
+  pumpLayerGroup.clearLayers();
+  pumpListDiv.innerHTML = '';
+  const bufferKm = parseFloat(document.getElementById('bufferSelect').value || '8');
+  let total=0, open=0, closed=0;
+
+  demoPumps.forEach(p => {
+    if(isPumpNearRoute(p, bufferKm)){
+      total++; if(p.status === 'open') open++; else closed++;
+      const icon = p.status === 'open' ? greenIcon : redIcon;
+      const marker = L.marker([p.lat, p.lng], {icon}).addTo(pumpLayerGroup);
+
+      const popupHtml = `
+        <div style="font-weight:700; color:#fff; line-height:1.4;">
+          ⛽ <span style="font-size:14px">${p.name}</span><br>
+          <span style="font-weight:600;color:#ddd">${p.address}</span><br>
+          Status: <span style="font-weight:800; color:${p.status==='open'?'#00ff88':'#ff8080'}">${p.status.toUpperCase()}</span><br>
+          Facilities: <span style="color:#ddd">${p.facilities}</span>
+        </div>
+      `;
+      marker.bindPopup(popupHtml);
+
+      // click behavior
+      marker.on('click', () => selectPump(p, marker));
+
+      // add list item
+      const item = document.createElement('div');
+      item.className = 'pump-item';
+      item.innerHTML = `<strong>${p.name}</strong>
+        <div style="font-size:12px;color:#ddd">${p.address}</div>
+        <div style="margin-top:6px;font-size:13px">
+          <span style="font-weight:700;color:${p.status==='open'?'#00ff88':'#ff8080'}">${p.status.toUpperCase()}</span>
+          &nbsp; • &nbsp; <span style="color:#fff">${haversineKm(currentPosition[0], currentPosition[1], p.lat, p.lng).toFixed(2)} km</span>
+        </div>`;
+      item.onclick = () => marker.fire('click');
+      pumpListDiv.appendChild(item);
     }
-    // extra check: also test pump distance to route endpoints
-    const first = routeCoordinates[0], last = routeCoordinates[routeCoordinates.length-1];
-    if(haversineKm(pump.lat, pump.lng, first.lat, first.lng) <= bufferKm) return true;
-    if(haversineKm(pump.lat, pump.lng, last.lat, last.lng) <= bufferKm) return true;
-    return false;
-  }
-
-  // Render pump markers that lie near the route
-  function showPumpsAlongRoute(){
-    pumpLayerGroup.clearLayers();
-    pumpMarkers = [];
-    pumpListDiv.innerHTML = '';
-    const bufferKm = parseFloat(bufferSelect.value);
-
-    let total=0, open=0, closed=0;
-    demoPumps.forEach(p=>{
-      if(isPumpNearRoute(p, bufferKm)){
-        total++;
-        if(p.status==='open') open++; else closed++;
-
-        const icon = p.status === 'open' ? greenIcon : redIcon;
-        const marker = L.marker([p.lat, p.lng], {icon}).addTo(pumpLayerGroup);
-        marker.bindPopup(`<b>${p.name}</b><br>${p.address}<br>Status: <b style="color:${p.status==='open'?'#00ff88':'#ff8080'}">${p.status}</b>`);
-        marker.pumpData = p;
-
-        // small glow circle
-        const glow = L.circle([p.lat,p.lng], {radius:500, color:(p.status==='open'?'#00ff88':'#ff4040'), fillOpacity:0.08}).addTo(pumpLayerGroup);
-
-        // clicking marker or list item selects it
-        marker.on('click', ()=> selectPump(p, marker));
-
-        pumpMarkers.push({p, marker, glow});
-
-        // add to right panel list
-        const item = document.createElement('div');
-        item.className = 'pump-item';
-        item.innerHTML = `<strong>${p.name}</strong><div style="font-size:12px;color:#ddd">${p.address}</div>
-                          <div style="margin-top:6px"><span style="font-weight:700;color:${p.status==='open'?'#9fffb2':'#ffb2b2'}">${p.status.toUpperCase()}</span>
-                          &nbsp; • &nbsp; <span style="font-weight:600">${Math.round(haversineKm(currentPosition[0],currentPosition[1],p.lat,p.lng)*100)/100} km (straight)</span></div>`;
-        item.onclick = ()=> marker.fire('click');
-        pumpListDiv.appendChild(item);
-      }
-    });
-
-    totalCountEl.innerText = total;
-    openCountEl.innerText = open;
-    closedCountEl.innerText = closed;
-
-    if(total===0) routeText.innerText += ' — No demo pumps found near this route (increase buffer).';
-  }
-
-  // When a pump selected: show info, compute distance, animate car toward pump
-  function selectPump(pump, marker){
-    // highlight visually (bounce)
-    marker.openPopup();
-    map.panTo([pump.lat, pump.lng]);
-
-    // compute straight-line distance (km)
-    const straightKm = haversineKm(currentPosition[0], currentPosition[1], pump.lat, pump.lng);
-    // rough driving estimate (multiply by factor)
-    const estDrivingKm = (straightKm * 1.15).toFixed(2);
-
-    marker.setPopupContent(`<b>${pump.name}</b><br>${pump.address}<br>Status: <b style="color:${pump.status==='open'?'#00ff88':'#ff8080'}">${pump.status}</b>
-      <br><b>Distance (straight):</b> ${straightKm.toFixed(2)} km
-      <br><b>Est driving:</b> ${estDrivingKm} km
-      `);
-
-    // animate the cute car from currentPosition to pump location
-    animateCarTo([pump.lat, pump.lng]);
-  }
-
-  // simple smooth animation by linear interpolation. Good for demo.
-  let animInterval = null;
-  function animateCarTo(destLatLng){
-    if(animInterval) clearInterval(animInterval);
-
-    const start = currentPosition.slice(); // [lat, lng]
-    const end = destLatLng;
-    const steps = 80;
-    let step = 0;
-
-    // if vehicleMarker not present, create
-    if(!vehicleMarker) vehicleMarker = L.marker(start, {icon:carIcon}).addTo(map);
-
-    animInterval = setInterval(()=>{
-      step++;
-      const t = step/steps;
-      // smooth ease-in-out
-      const ease = (t<0.5) ? 2*t*t : -1 + (4 - 2*t)*t;
-      const lat = start[0] + (end[0]-start[0]) * ease;
-      const lng = start[1] + (end[1]-start[1]) * ease;
-      vehicleMarker.setLatLng([lat,lng]);
-      // optional: rotate icon - Leaflet simple icon can't rotate easily; skip rotation for simplicity
-      if(step >= steps){
-        clearInterval(animInterval);
-        currentPosition = [end[0], end[1]]; // update current position
-        vehicleMarker.bindPopup("🚗 Arrived at selected pump").openPopup();
-      }
-    }, 40);
-  }
-
-  // event: click Find Route
-  findRouteBtn.addEventListener('click', async ()=>{
-    const from = fromInput.value.trim();
-    const to = toInput.value.trim();
-    if(!from || !to){ alert('Enter both From and To'); return; }
-    // reset counts etc
-    totalCountEl.innerText = '...';
-    openCountEl.innerText = '...';
-    closedCountEl.innerText = '...';
-    // draw route
-    await drawRoute(from, to);
   });
 
-  // initial small demo route on load
-  window.addEventListener('load', ()=> {
-    // place demo pumps markers OFF route initially (they will be added after route found)
-    // Start with a route drawn automatically
-    setTimeout(()=> findRouteBtn.click(), 600);
-  });
+  totalCountEl.textContent = total;
+  openCountEl.textContent = open;
+  closedCountEl.textContent = closed;
+
+  if(total === 0){
+    routeTextEl.textContent += ' — No pumps found near this route (try increasing buffer).';
+  }
+}
+
+// pump select: open popup, pan, show distance, animate car
+function selectPump(pump, marker){
+  marker.openPopup();
+  map.panTo([pump.lat, pump.lng]);
+
+  // compute straight distance from currentPosition to pump
+  const straightKm = haversineKm(currentPosition[0], currentPosition[1], pump.lat, pump.lng);
+  // estimated driving approx
+  const estDriving = (straightKm * 1.15).toFixed(2);
+
+  // update popup with distance
+  marker.setPopupContent(`
+    <div style="font-weight:700; color:#fff; line-height:1.4;">
+      ⛽ <span style="font-size:14px">${pump.name}</span><br>
+      <span style="font-weight:600;color:#ddd">${pump.address}</span><br>
+      Status: <span style="font-weight:800; color:${pump.status==='open'?'#00ff88':'#ff8080'}">${pump.status.toUpperCase()}</span><br>
+      Distance (straight): <strong>${straightKm.toFixed(2)} km</strong><br>
+      Est driving: <strong>${estDriving} km</strong>
+    </div>` );
+
+  animateCarTo([pump.lat, pump.lng]);
+}
+
+// animate vehicle marker from currentPosition to target
+let animInterval = null;
+function animateCarTo(destLatLng){
+  if(animInterval) clearInterval(animInterval);
+
+  const start = currentPosition.slice();
+  const end = destLatLng.slice();
+  const steps = 80;
+  let step = 0;
+
+  // ensure vehicleMarker exists
+  placeVehicleAt(start);
+
+  animInterval = setInterval(()=>{
+    step++;
+    const t = step / steps;
+    const ease = (t < 0.5) ? 2*t*t : -1 + (4 - 2*t)*t;
+    const lat = start[0] + (end[0] - start[0]) * ease;
+    const lng = start[1] + (end[1] - start[1]) * ease;
+    vehicleMarker.setLatLng([lat, lng]);
+    if(step >= steps){
+      clearInterval(animInterval);
+      currentPosition = [end[0], end[1]];
+    }
+  }, 30);
+}
+
+// Reset: clear route, markers, hide panels
+function resetMap(){
+  // remove routing control & polyline
+  if(routingControl){ map.removeControl(routingControl); routingControl = null; }
+  if(window._routePolyline){ map.removeLayer(window._routePolyline); window._routePolyline = null; }
+  // clear pump markers
+  pumpLayerGroup.clearLayers();
+  // hide panels
+  summaryPanel.classList.add('hidden');
+  pumpListDiv.classList.add('hidden');
+  // clear lists and counters
+  pumpListDiv.innerHTML = '';
+  totalCountEl.textContent = '0';
+  openCountEl.textContent = '0';
+  closedCountEl.textContent = '0';
+  routeTextEl.textContent = 'No route selected';
+  // reset vehicle to default center if present
+  if(vehicleMarker){ vehicleMarker.setLatLng([18.5204, 73.8567]); currentPosition = [18.5204, 73.8567]; }
+  // recenter map
+  map.setView([18.5204, 73.8567], 8);
+}
+
+// geolocation for My Location
+document.getElementById('locBtn').addEventListener('click', ()=>{
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition((p)=>{
+      currentPosition = [p.coords.latitude, p.coords.longitude];
+      placeVehicleAt(currentPosition);
+      map.setView(currentPosition, 12);
+      alert('Using your device location as start.');
+    }, (err)=>{
+      alert('Could not get location: ' + err.message);
+    }, { timeout:8000 });
+  } else {
+    alert('Geolocation not available.');
+  }
+});
+
+// handle Search Route click
+document.getElementById('findRouteBtn').addEventListener('click', async ()=>{
+  const from = document.getElementById('fromInput').value.trim();
+  const to = document.getElementById('toInput').value.trim();
+  if(!from || !to){ alert('Enter both From and To locations'); return; }
+  // first reset any previous route so UX is clean
+  resetMap();
+  // draw new route
+  await drawRoute(from, to);
+});
+
+// handle Reset click
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  resetMap();
+});
+
+// buffer change updates pump list if route present
+document.getElementById('bufferSelect').addEventListener('change', ()=>{
+  if(routeCoordinates && routeCoordinates.length) showPumpsAlongRoute();
+});
+
+// init: no route or pumps on load
+window.addEventListener('load', ()=>{
+  // ensure panels hidden on load
+  summaryPanel.classList.add('hidden');
+  pumpListDiv.classList.add('hidden');
+  // center map
+  map.setView([18.5204, 73.8567], 8);
+});
 </script>
+
 </body>
 </html>
